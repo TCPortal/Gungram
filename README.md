@@ -2,7 +2,7 @@
 
 A page where the team posts photo ideas and votes thumbs up or down. Ideas with enough thumbs up go to admins, who work out cost and method.
 
-It is a plain web page for GitHub Pages, with no build step. Firebase handles sign-in and storage on its free Spark plan. Until `js/firebase-config.js` is filled in, the page runs as a demo with sample ideas.
+It is a plain web page for GitHub Pages, with no build step. Firebase handles sign-in and storage on its free Spark plan. Add `?demo` to the address to see the page with sample ideas and nothing saved.
 
 ## Set up Firebase (about 10 minutes)
 
@@ -10,7 +10,7 @@ It is a plain web page for GitHub Pages, with no build step. Firebase handles si
 2. **Google sign-in:** open Security > Authentication, then the Sign-in method tab. Turn on Google, choose a support email and save. Leave every other sign-in method off.
 3. **Database:** open Databases & Storage > Firestore and choose Create database. Pick the location closest to you (it can't be changed later) and start in **production mode**.
 4. **Access rules:** in Firestore, open the Rules tab, replace everything there with the contents of `firestore.rules`, and publish.
-5. **Web app:** on the project overview page, choose the Web icon, give it a nickname and register it. Copy the `firebaseConfig` values into `js/firebase-config.js`. They are not secret: the rules control access.
+5. **Web app:** on the project overview page, choose the Web icon, give it a nickname and register it. Copy the `firebaseConfig` values into `js/firebase-config.js` (done for the `tcportal-582de` project). They are not secret: the rules control access.
 6. **Allowed address:** in Authentication > Settings > Authorized domains, add `tcportal.github.io`.
 
 ## Put it on GitHub Pages

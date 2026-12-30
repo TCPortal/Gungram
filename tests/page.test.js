@@ -34,7 +34,7 @@ async function open(who, opts = {}) {
   page.setDefaultTimeout(9000);
   page.on("pageerror", (e) => problems.push(`${who}: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) problems.push(`${who}: ${m.text()}`); });
-  await page.goto(base);
+  await page.goto(who ? base : base + "?demo");
   if (who) {
     await page.locator("#sign-in").waitFor();
     await page.evaluate(async (n) => {
