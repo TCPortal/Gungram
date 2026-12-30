@@ -1,0 +1,138 @@
+rules_version = '2';
+
+// Taylor Customs idea portal.
+// These rules are the real security. The web page is public code, so nothing
+// here relies on the page behaving itself.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- who is asking ----------
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+    function userPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function isMember() {
+      return signedIn() && exists(userPath()) && get(userPath()).data.status == 'approved';
+    }
+    function isAdmin() {
+      return isMember() && get(userPath()).data.role == 'admin';
+    }
+
+    // ---------- settings, with defaults until an admin saves some ----------
+    function settingsPath() { return /databases/$(database)/documents/config/settings; }
+    function threshold() { return exists(settingsPath()) ? get(settingsPath()).data.threshold : 5; }
+    function keepDays() { return exists(settingsPath()) ? get(settingsPath()).data.deleteAfterDays : 30; }
+    function expired(idea) {
+      return idea.status == 'voting'
+        && request.time > idea.createdAt + duration.value(keepDays(), 'd');
+    }
+
+    match /config/settings {
+      allow read: if isMember();
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['threshold', 'deleteAfterDays'])
+        && request.resource.data.threshold is int
+        && request.resource.data.threshold >= 1 && request.resource.data.threshold <= 1000
+        && request.resource.data.deleteAfterDays is int
+        && request.resource.data.deleteAfterDays >= 1 && request.resource.data.deleteAfterDays <= 365;
+    }
+
+    // ---------- people ----------
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      // Anyone can ask to join, but only as a pending member.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'role', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 100
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'member'
+        && request.resource.data.createdAt == request.time;
+      // Admins manage everyone except themselves, so there is always an admin left.
+      allow update: if isAdmin() && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role'])
+        && request.resource.data.status in ['pending', 'approved', 'blocked']
+        && request.resource.data.role in ['member', 'admin'];
+    }
+
+    // ---------- ideas and votes ----------
+    // votes is a map of user id to 1 (thumbs up) or -1 (thumbs down).
+    function voteOf(idea) { return idea.votes.get(request.auth.uid, 0); }
+    function validVote() {
+      let old = resource.data;
+      let new = request.resource.data;
+      let was = voteOf(old);
+      let now = voteOf(new);
+      return new.diff(old).affectedKeys().hasOnly(['votes', 'up', 'down', 'status'])
+        && old.status in ['voting', 'review']
+        && !expired(old)
+        && new.votes.diff(old.votes).affectedKeys().hasOnly([request.auth.uid])
+        && now in [-1, 0, 1]
+        && new.up == old.up + (now == 1 ? 1 : 0) - (was == 1 ? 1 : 0)
+        && new.down == old.down + (now == -1 ? 1 : 0) - (was == -1 ? 1 : 0)
+        && new.status == (old.status == 'voting' && new.up >= threshold() ? 'review' : old.status);
+    }
+    function validNewIdea(ideaId) {
+      let d = request.resource.data;
+      return ideaId.matches('^[0-9]{13}-[A-Za-z0-9]{8}$')
+        && d.keys().hasOnly(['title', 'description', 'authorUid', 'authorName', 'createdAt',
+                             'status', 'votes', 'up', 'down', 'w', 'h'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && d.description is string && d.description.size() <= 1000
+        && d.authorUid == request.auth.uid
+        && d.authorName == get(userPath()).data.name
+        && d.createdAt == request.time
+        && d.status == 'voting'
+        && d.votes == {} && d.up == 0 && d.down == 0
+        && d.w is int && d.w > 0 && d.h is int && d.h > 0
+        && existsAfter(/databases/$(database)/documents/images/$(ideaId));
+    }
+
+    match /ideas/{ideaId} {
+      allow read: if isMember();
+      allow create: if isMember() && validNewIdea(ideaId);
+      allow update: if (isMember() && validVote())
+        || (isAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && request.resource.data.status in ['review', 'approved', 'declined']);
+      // Expired ideas can be cleared by any member's page, which is how the
+      // automatic clean-up works without a paid server.
+      allow delete: if isAdmin()
+        || (isMember() && (expired(resource.data)
+            || (resource.data.authorUid == request.auth.uid && resource.data.status == 'voting')));
+    }
+
+    // One shrunken JPEG per idea, created and deleted together with it.
+    match /images/{ideaId} {
+      function ideaPath() { return /databases/$(database)/documents/ideas/$(ideaId); }
+      allow get: if isMember();
+      allow create: if isMember()
+        && !exists(ideaPath())
+        && existsAfter(ideaPath())
+        && request.resource.data.keys().hasOnly(['jpeg'])
+        && request.resource.data.jpeg is bytes
+        && request.resource.data.jpeg.size() <= 409600;
+      allow delete: if isMember() && !existsAfter(ideaPath());
+    }
+
+    // Cost and method. Admin-only until the idea is approved.
+    match /reviews/{ideaId} {
+      function ideaPath() { return /databases/$(database)/documents/ideas/$(ideaId); }
+      allow get: if isAdmin()
+        || (isMember() && exists(ideaPath()) && get(ideaPath()).data.status == 'approved');
+      allow create, update: if isAdmin()
+        && exists(ideaPath())
+        && request.resource.data.keys().hasOnly(['feasibility', 'items', 'method', 'timeframe', 'updatedBy', 'updatedAt'])
+        && request.resource.data.feasibility in ['', 'easy', 'doable', 'tough', 'no']
+        && request.resource.data.items is list && request.resource.data.items.size() <= 50
+        && request.resource.data.method is string && request.resource.data.method.size() <= 5000
+        && request.resource.data.timeframe is string && request.resource.data.timeframe.size() <= 100
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+  }
+}
