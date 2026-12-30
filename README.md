@@ -1,5 +1,7 @@
 # Taylor Customs ideas
 
+Live page: https://tcportal.github.io/Gungram/
+
 A page where the team posts photo ideas and votes thumbs up or down. Ideas with enough thumbs up go to admins, who work out cost and method.
 
 It is a plain web page for GitHub Pages, with no build step. Firebase handles sign-in and storage on its free Spark plan. Add `?demo` to the address to see the page with sample ideas and nothing saved.
