@@ -8,12 +8,46 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-52 -108 560 560'%3E%3Crect x='-52' y='-108' width='560' height='560'/%3E%3Cpath fill='%23fff' d='M0 0H340L269 57H153V307L81 251V57H0zM169 71H274L364 0H456L303 123V95H238V226L302 175H380L169 344z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira+Condensed:wght@700;800&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<style>html{background:#000;color:#fff}.boot{min-height:100vh;display:grid;place-items:center}.boot svg{width:120px;fill:#fff}</style>
 </head>
 <body>
 <div id="app"><div class="boot" role="img" aria-label="Loading ideas"><svg class="tc" viewBox="0 0 456 344"><path d="M0 0H340L269 57H153V307L81 251V57H0zM169 71H274L364 0H456L303 123V95H238V226L302 175H380L169 344z"/></svg></div></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <noscript>This page needs JavaScript turned on.</noscript>
-<script type="module" src="js/app.js"></script>
+<script>
+// Phones hold on to old files, so ask the server for the current ones before starting.
+// Unchanged files aren't downloaded again.
+{
+  const files = ["css/style.css", "js/app.js", "js/logo.js", "js/image.js", "js/firebase-config.js", "js/firebase-settings.js", "js/backend-firebase.js", "js/backend-demo.js"];
+  const stamp = () => Promise.all(files.map(async (f) => {
+    const r = await fetch(f, { cache: "no-cache" });
+    if (!r.ok) throw new Error(f);
+    await r.arrayBuffer();
+    return r.headers.get("etag");
+  })).then(String);
+  const first = stamp().catch(() => null);
+  const slow = new Promise((done) => setTimeout(done, 3000));
+  Promise.race([first, slow]).then(() => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = "css/style.css";
+    css.onload = css.onerror = () => {
+      const js = document.createElement("script");
+      js.type = "module";
+      js.src = "js/app.js";
+      document.body.append(js);
+    };
+    document.head.append(css);
+  });
+  // A tab left open picks up a new version when someone comes back to it, unless they're in the middle of something.
+  let last = Date.now();
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || Date.now() - last < 60000) return;
+    last = Date.now();
+    const [was, now] = await Promise.all([first, stamp().catch(() => null)]);
+    if (was && now && was !== now && !document.querySelector("dialog[open]")) location.reload();
+  });
+}
+</script>
 </body>
 </html>
