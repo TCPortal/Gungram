@@ -49,7 +49,7 @@ nav button[aria-current=page]{color:#fff}nav button[aria-current=page]::before{t
 nav .logo,nav .me{display:none}
 nav .add{color:#fff}nav .add svg{background:#fff;color:#000;clip-path:var(--slant);--cut:12px;width:58px;height:34px;padding:4px}
 .badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 5px;background:var(--down);color:#000;font:700 14px/20px Barlow,sans-serif;text-align:center}
-main{padding:0 0 calc(var(--nav) + 32px + env(safe-area-inset-bottom,0px));max-width:620px;margin:auto}
+main{padding:0 0 calc(var(--nav) + 32px + env(safe-area-inset-bottom,0px));max-width:620px;margin:0 auto}
 .demo{background:var(--stripes),var(--panel);padding:10px 16px;font-size:14px;text-align:center}
 .tip{display:flex;align-items:center;gap:12px;padding:10px 4px 10px 16px;background:var(--stripes),var(--panel);font-weight:600}.tip svg.tc{width:40px;flex:none}.tip span{flex:1;line-height:1.25}
 .steps{margin:0;padding-left:24px;display:grid;gap:12px}.steps li::marker{font-weight:700}
@@ -113,6 +113,9 @@ main{padding:0 0 calc(var(--nav) + 32px + env(safe-area-inset-bottom,0px));max-w
 .empty{padding:64px 24px;text-align:center;display:grid;gap:14px;justify-items:center;background:var(--stripes)}
 .empty>svg{width:84px;height:84px}
 aside{display:none}
+
+.stats{margin:0 16px;display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 30px;border-top:1px solid var(--line);padding-top:12px}
+.stats div{display:flex;flex-direction:column-reverse}.stats dt{font-size:14px;color:var(--dim)}.stats dd{margin:0;font:800 40px/1 var(--head);font-variant-numeric:tabular-nums}
 
 /* lists */
 .row{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left}

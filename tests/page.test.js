@@ -70,6 +70,7 @@ test("whole journey: join, approve, post, vote, review, approve, clean up", { ti
   await ann.screenshot({ path: `${SHOTS}/install.png` });
   await ann.getByRole("button", { name: "Close" }).tap();
 
+  await boss.waitForFunction(() => document.querySelector("#stats").innerText.replace(/\s+/g, " ") === "Users 2 Admins 1 Waiting to join 0");
   await boss.getByRole("button", { name: "Settings" }).click();
   await boss.locator("#threshold").fill("2");
   await boss.locator("#save-settings").click();

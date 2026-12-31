@@ -622,10 +622,18 @@ function compose(file) {
 }
 
 // ---------- admin ----------
+// Users are the people who can get in. Anyone still waiting is counted apart.
+function headcount() {
+  const count = (test) => S.people.filter(test).length;
+  const stat = (n, label) => h("div", {}, h("dt", {}, label), h("dd", {}, S.people.length ? n : "–"));
+  const users = count((p) => p.status === "approved");
+  return h("dl.stats", { id: "stats" }, stat(users, users === 1 ? "User" : "Users"),
+    stat(count((p) => p.status === "approved" && p.role === "admin"), "Admins"), stat(count((p) => p.status === "pending"), "Waiting to join"));
+}
 function admin() {
   const pending = S.people.filter((p) => p.status === "pending").length;
   const tab = (id, label) => h("button", { "aria-current": String(S.adminTab === id), onclick: () => { S.adminTab = id; admin(); } }, label);
-  $("main").replaceChildren(h("div.pagehead", {}, h("h1", {}, "Admin")),
+  $("main").replaceChildren(h("div.pagehead", {}, h("h1", {}, "Admin")), headcount(),
     h("div.chips", {}, tab("queue", `To review${S.queue.length ? ` (${S.queue.length})` : ""}`), tab("people", `People${pending ? ` (${pending} waiting)` : ""}`), tab("declined", "Declined"), tab("options", "Settings")),
     h("div", { id: "panel" }));
   $("aside").replaceChildren();
@@ -756,6 +764,7 @@ function begin() {
       const nav = $("nav-admin");
       nav?.querySelector(".badge")?.remove();
       if (n && nav) nav.append(h("span.badge", { "aria-label": `${n} waiting` }, n));
+      $("stats")?.replaceWith(headcount());
       if (S.view === "admin" && ["queue", "people"].includes(S.adminTab)) admin();
     };
     stopAdmin.push(api.watchPeople((p) => { S.people = p; badge(); }, fail));
