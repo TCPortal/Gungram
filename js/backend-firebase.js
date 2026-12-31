@@ -95,19 +95,31 @@ export function imageUrl(id) {
   return urls.get(id);
 }
 
-export async function addIdea({ title, description, photo, user }) {
-  const id = `${idAt(Date.now())}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
-  const batch = F.writeBatch(db);
-  batch.set(ideaRef(id), {
-    title, description, w: photo.w, h: photo.h,
-    authorUid: user.uid, authorName: user.name,
-    createdAt: F.serverTimestamp(), status: "voting", votes: {}, up: 0, down: 0,
-  });
-  batch.set(imageRef(id), {
-    jpeg: F.Bytes.fromUint8Array(new Uint8Array(await photo.blob.arrayBuffer())),
-  });
-  await batch.commit();
-  return id;
+export async function addIdea({ title, brand, model, description, photo, user }) {
+  const jpeg = F.Bytes.fromUint8Array(new Uint8Array(await photo.blob.arrayBuffer()));
+  const post = async (text) => {
+    const id = `${idAt(Date.now())}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const batch = F.writeBatch(db);
+    batch.set(ideaRef(id), {
+      ...text, w: photo.w, h: photo.h,
+      authorUid: user.uid, authorName: user.name,
+      createdAt: F.serverTimestamp(), status: "voting", votes: {}, up: 0, down: 0,
+    });
+    batch.set(imageRef(id), { jpeg });
+    await batch.commit();
+    return id;
+  };
+  const make = { ...(brand && { brand }), ...(model && { model }) };
+  try {
+    return await post({ title, ...make, description });
+  } catch (e) {
+    // Access rules published before Brand and Model existed refuse those fields.
+    // Until the current rules are published, keep them as the first lines of the comments.
+    if (e.code !== "permission-denied" || !(brand || model)) throw e;
+    const lines = [brand && `Brand: ${brand}`, model && `Model: ${model}`, description].filter(Boolean).join("\n");
+    if (lines.length > 1000) throw new Error("Please shorten the comments a little, then post again.");
+    return post({ title, description: lines });
+  }
 }
 
 export const vote = (id, value, user) =>

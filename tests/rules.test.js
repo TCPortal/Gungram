@@ -63,6 +63,10 @@ test("posting needs a matching photo and honest fields", async () => {
   await no(post("ann", { i: { status: "approved" } }));
   await no(post("ann", { i: { createdAt: Timestamp.fromMillis(Date.now() + DAY) } }));
   await no(post("ann", { size: 409601 }));
+  await no(post("ann", { i: { brand: "x".repeat(61) } }));
+  await no(post("ann", { i: { model: 5 } }));
+  await no(post("ann", { i: { extra: "x" } }));
+  await yes(post("ann", { i: { brand: "Acme", model: "X200" }, id: "8000000000002-abcdefgh" }));
   await yes(post("ann"));
   await no(setDoc(doc(db("ann"), "images", ID), { jpeg: Bytes.fromUint8Array(new Uint8Array(5)) }));
 });

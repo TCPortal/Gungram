@@ -19,7 +19,7 @@ before(async () => {
   }).listen(5055);
   base = "http://127.0.0.1:5055/";
   browser = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome" });
-  env = await initializeTestEnvironment({ projectId: "demo-ideas", firestore: { host: "127.0.0.1", port: 8080, rules: await readFile("firestore.rules", "utf8") } });
+  env = await initializeTestEnvironment({ projectId: "demo-ideas", firestore: { host: "127.0.0.1", port: 8080, rules: await readFile(process.env.RULES || "firestore.rules", "utf8") } });
   await env.clearFirestore();
 });
 after(async () => { await browser?.close(); await env?.cleanup(); server?.close(); });
@@ -79,12 +79,18 @@ test("whole journey: join, approve, post, vote, review, approve, clean up", { ti
   assert.equal(await ann.locator("#idea-post").isDisabled(), true);
   await ann.locator("#photo-input").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: await photo(ann) });
   await ann.locator("#idea-title").fill("<b>Fire pit</b>");
+  await ann.locator("#idea-brand").fill("Acme");
+  await ann.locator("#idea-model").fill("X200");
+  await ann.screenshot({ path: `${SHOTS}/add-filled.png` });
   await ann.locator("#idea-post").tap();
   await ann.getByText("Your idea is up").waitFor();
   await ann.locator(".card img.on").waitFor();
   const size = await raw(async (d) => (await getDocs(collection(d, "images"))).docs[0].data().jpeg.toUint8Array().length);
   assert.ok(size > 5000 && size <= 409600, `stored ${size}`);
   assert.equal(await ann.locator(".card h3").textContent(), "<b>Fire pit</b>");
+
+  assert.match(await ann.locator(".card").innerText(), /Brand:?\s+Acme\s+Model:?\s+X200/);
+  await ann.screenshot({ path: `${SHOTS}/card-make.png`, fullPage: true });
 
   // Double-tap votes up; the other person sees it live.
   await boss.locator("#nav-vote").click();

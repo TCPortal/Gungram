@@ -387,7 +387,7 @@ function card(first) {
     box,
     first.status === "approved" ? h("div.votes", { style: "display:block" }, counts(first)) : h("div.votes", {}, up, down),
     goal,
-    first.description && h("div.text", {}, h("p", {}, first.description)), plan);
+    makeOf(first), first.description && h("div.text", {}, h("p", {}, first.description)), plan);
   if (first.status === "approved") showPlan(first.id, plan);
   el.cast = cast;
   el.update = (i) => {
@@ -414,6 +414,9 @@ function card(first) {
   };
   return el;
 }
+const makeOf = (i) => (i.brand || i.model) && h("dl.make", {},
+  i.brand && h("div", {}, h("dt", {}, "Brand"), h("dd", {}, i.brand)),
+  i.model && h("div", {}, h("dt", {}, "Model"), h("dd", {}, i.model)));
 const counts = (i) => h("span.counts", {}, h("span.u", {}, `${i.up} up`), h("span.d", {}, `${i.down} down`));
 
 async function vote(idea, value, burst) {
@@ -512,7 +515,7 @@ function offer(file) {
 }
 
 // ---------- add an idea ----------
-const unsent = { title: "", description: "", photo: null };
+const unsent = { title: "", brand: "", model: "", description: "", photo: null };
 function compose(file) {
   if (draft) return;
   let photo = unsent.photo;
@@ -520,12 +523,16 @@ function compose(file) {
   const drop = h("button.drop", { type: "button", onclick: () => input.click() });
   const error = h("p.err-text", { role: "alert" });
   const title = h("input", { id: "idea-title", maxLength: 80, placeholder: "What is it?", value: unsent.title, oninput: () => { unsent.title = title.value; check(); } });
+  const small = (key, name) => {
+    const el = h("input", { id: `idea-${key}`, maxLength: 60, autocomplete: "off", value: unsent[key], oninput: () => { unsent[key] = el.value; } });
+    return h("label.f", {}, name, el);
+  };
   const description = h("textarea", { id: "idea-description", maxLength: 1000, placeholder: "Size, materials, where it would go", value: unsent.description, oninput: () => { unsent.description = description.value; } });
   const post = h("button.btn.main", { id: "idea-post", onclick: busy(async () => {
     post.textContent = "Posting…";
     try {
-      await api.addIdea({ title: title.value.trim(), description: description.value.trim(), photo, user: S.user });
-      Object.assign(unsent, { title: "", description: "", photo: null });
+      await api.addIdea({ title: title.value.trim(), brand: unsent.brand.trim(), model: unsent.model.trim(), description: description.value.trim(), photo, user: S.user });
+      Object.assign(unsent, { title: "", brand: "", model: "", description: "", photo: null });
       d.close();
       toast("Your idea is up. Time to collect some thumbs!");
       go("vote");
@@ -550,7 +557,9 @@ function compose(file) {
   for (const [type, on] of [["dragenter", true], ["dragover", true], ["dragleave", false], ["drop", false]]) drop.addEventListener(type, () => drop.classList.toggle("over", on));
   draft = { pick };
   const d = openDialog("", "Add an idea", h("div.body", {}, input, drop, error,
-    h("label.f", {}, "Title", title), h("label.f", {}, h("span", {}, "Details ", h("span.dim", { style: "font-weight:400" }, "(optional)")), description)),
+    h("label.f", {}, "Title", title), h("div.make-in", {}, h("div.pair", {}, small("brand", "Brand"), small("model", "Model")),
+      h("p.small.dim", {}, "Please add these if you can. Leave them blank if you don't know.")),
+    h("label.f", {}, "Comments or details", description)),
   { foot: h("div.df", {}, post), onclose: () => { draft = null; } });
   show();
   if (file) pick(file);
@@ -658,7 +667,7 @@ async function review(idea) {
   });
   const label = { voting: "Voting", review: "In review", approved: "Approved", declined: "Declined" }[idea.status];
   const d = openDialog("wide", "Cost and method", h("div.body", {}, h("div.rv", {},
-    h("div", {}, img, h("div", { style: "display:grid;gap:8px" }, h("h2", {}, idea.title), h("span.dim", {}, `By ${idea.authorName}`), counts(idea), h(`span.tag.${idea.status}`, {}, label), idea.description && h("p", { style: "overflow-wrap:anywhere;white-space:pre-line" }, idea.description))),
+    h("div", {}, img, h("div", { style: "display:grid;gap:8px" }, h("h2", {}, idea.title), h("span.dim", {}, `By ${idea.authorName}`), counts(idea), h(`span.tag.${idea.status}`, {}, label), makeOf(idea), idea.description && h("p", { style: "overflow-wrap:anywhere;white-space:pre-line" }, idea.description))),
     h("div", {}, h("div", {}, h("h3", {}, "How doable is it?"), seg),
       h("div", {}, h("h3", {}, "Cost"), lines, h("button.btn", { style: "margin-top:10px", onclick: () => { data.items.push({ name: "", cost: 0 }); drawLines(true); } }, icon("plus"), "Add a line"), h("div.total", {}, "Total", total)),
       h("label.f", {}, h("h3", {}, "Method"), h("textarea", { id: "method", rows: 5, maxLength: 5000, placeholder: "One step per line", value: data.method, oninput: (e) => { data.method = e.target.value; touch(); } })),

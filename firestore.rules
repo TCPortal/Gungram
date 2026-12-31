@@ -79,9 +79,11 @@ service cloud.firestore {
     function validNewIdea(ideaId) {
       let d = request.resource.data;
       return ideaId.matches('^[0-9]{13}-[A-Za-z0-9]{8}$')
-        && d.keys().hasOnly(['title', 'description', 'authorUid', 'authorName', 'createdAt',
+        && d.keys().hasOnly(['title', 'brand', 'model', 'description', 'authorUid', 'authorName', 'createdAt',
                              'status', 'votes', 'up', 'down', 'w', 'h'])
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && d.get('brand', '') is string && d.get('brand', '').size() <= 60
+        && d.get('model', '') is string && d.get('model', '').size() <= 60
         && d.description is string && d.description.size() <= 1000
         && d.authorUid == request.auth.uid
         && d.authorName == get(userPath()).data.name

@@ -81,9 +81,9 @@ export const saveSettings = async (s) => { settings = s; changed(); };
 export const watchIdeas = (status, count, cb) =>
   watch(() => ideas.filter((i) => i.status === status).sort((a, b) => b.createdAt - a.createdAt).slice(0, count), cb);
 export const imageUrl = async (id) => find(id).image;
-export async function addIdea({ title, description, photo, user }) {
+export async function addIdea({ title, brand, model, description, photo, user }) {
   const id = "demo-" + Date.now();
-  ideas.push({ id, title, description, image: URL.createObjectURL(photo.blob), w: photo.w, h: photo.h, authorUid: user.uid,
+  ideas.push({ id, title, brand, model, description, image: URL.createObjectURL(photo.blob), w: photo.w, h: photo.h, authorUid: user.uid,
     authorName: user.name, createdAt: Date.now(), status: "voting", votes: {}, up: 0, down: 0 });
   changed();
   return id;
