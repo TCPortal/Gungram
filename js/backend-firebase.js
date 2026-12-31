@@ -28,16 +28,25 @@ const toIdea = (snap) => {
 };
 
 export const demo = false;
+export const mailDomain = firebaseConfig.authDomain; // where Firebase sends its emails from
 
 let enter = () => {};
 export function onSession(callback, onError) {
   let stop = () => {};
-  enter = (user) => {
+  let turn = 0;
+  enter = async (user) => {
+    const mine = ++turn;
     stop();
     stop = () => {};
     if (!user) return callback({ state: "signedout" });
     // An admin approves people by their address, so it has to be proven first.
     if (!user.emailVerified) return callback({ state: "verify", user: { email: user.email } });
+    // The saved sign-in can still say "not confirmed" for up to an hour after the link
+    // is used, and the access rules go by that, so get a new one.
+    try {
+      if (!(await user.getIdTokenResult()).claims.email_verified) await user.getIdToken(true);
+    } catch (e) { console.warn("Couldn't refresh the sign-in", e); } // offline: carry on with saved data
+    if (mine !== turn) return;
     const ref = F.doc(db, "users", user.uid);
     const refused = (e) => (e.code === "permission-denied"
       ? callback({ state: "refused", user: { email: user.email } }) : onError(e));
@@ -84,8 +93,7 @@ export async function checkEmail() {
   if (!user) return false;
   await user.reload();
   if (!user.emailVerified) return false;
-  await user.getIdToken(true);
-  enter(user);
+  await enter(user);
   return true;
 }
 

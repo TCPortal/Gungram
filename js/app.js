@@ -787,7 +787,7 @@ function onSession({ state, user }) {
     h("button.btn", { id: "sign-in", onclick: busy(() => api.signIn()) }, "Sign in with Google"),
     h("button.btn.alt", { id: "use-email", onclick: () => emailForm() }, "Use email instead")]);
   if (state === "verify") {
-    gate("Check your email", `Open the link we sent to ${user.email}, then come back here. If you can't find it, look in your spam folder.`, [
+    gate("Check your email", `Open the link we sent to ${user.email}, then come back here. It comes from noreply@${api.mailDomain} and often lands in spam or junk.`, [
       h("button.btn", { onclick: busy(async () => { if (!(await api.checkEmail())) toast("Not confirmed yet. Open the link in the email first."); }) }, "I've confirmed it"),
       h("button.btn.alt", { onclick: busy(async () => { await api.resendEmail(); toast("Sent again. It can take a minute."); }) }, "Send it again"),
       h("button.btn.alt", { onclick: busy(() => api.signOut()) }, "Use a different account")]);

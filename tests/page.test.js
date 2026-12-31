@@ -189,6 +189,33 @@ test("joining with an email and password", { timeout: 60000 }, async () => {
   problems.length = 0; // those two come from the wrong password on purpose
 });
 
+// Firebase remembers a sign-in for up to an hour, "not confirmed" included.
+test("confirming the email while the page is closed", { timeout: 60000 }, async () => {
+  const page = await open(null, phone, true);
+  await page.locator("#use-email").tap();
+  await page.getByRole("button", { name: "New here? Create an account" }).tap();
+  await page.locator("#name").fill("Drew");
+  await page.locator("#email").fill("drew@work.test");
+  await page.locator("#password").fill("first-pass-1");
+  await page.getByRole("button", { name: "Create account" }).tap();
+  await page.getByText("Check your email").waitFor();
+  let link; // the email goes out a moment after the screen changes
+  for (let i = 0; !link && i < 50; i++) {
+    const { oobCodes } = await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-ideas/oobCodes")).json();
+    link = oobCodes.find((c) => c.requestType === "VERIFY_EMAIL" && c.email === "drew@work.test")?.oobLink;
+    if (!link) await page.waitForTimeout(100);
+  }
+  await page.goto("about:blank");
+  await fetch(link);
+  await page.goto(base);
+  await page.locator("h1", { hasText: /on the list|not ready yet/i }).waitFor();
+  assert.match(await page.locator("h1").innerText(), /on the list/i);
+  let uid;
+  for (let i = 0; !uid && i < 50; i++) { uid = (await users()).Drew; if (!uid) await page.waitForTimeout(100); }
+  assert.ok(uid);
+  assert.deepEqual(problems, []);
+});
+
 test("demo works and fits every screen", { timeout: 60000 }, async () => {
   for (const [name, opts] of [["phone", phone], ["small", { ...phone, viewport: { width: 360, height: 640 }, colorScheme: "dark" }], ["tablet", { viewport: { width: 820, height: 1000 } }], ["desktop", { viewport: { width: 1360, height: 900 } }]]) {
     const page = await open(null, opts);
