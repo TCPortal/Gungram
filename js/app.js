@@ -1,5 +1,6 @@
 import { firebaseConfig } from "./firebase-settings.js";
 import { shrink } from "./image.js";
+import { T, C, WORDS } from "./logo.js";
 
 const useDemo = !firebaseConfig.apiKey || new URLSearchParams(location.search).has("demo");
 let api;
@@ -27,6 +28,21 @@ const icon = (name, cls = "") => {
   s.append(p);
   return s;
 };
+const logoShape = (label, box, ...paths) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", box);
+  s.setAttribute("class", "tc");
+  if (label) { s.setAttribute("role", "img"); s.setAttribute("aria-label", label); } else s.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const p = document.createElementNS(s.namespaceURI, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("fill-rule", "evenodd");
+    s.append(p);
+  }
+  return s;
+};
+const mark = () => logoShape("", "0 0 456 344", T, C);
+const logo = () => h("div.logo", {}, logoShape("Taylor Customs", "0 0 1204 344", T, C, WORDS), mark());
 // Builds elements. Text always goes in as text, never as HTML.
 const h = (tag, props = {}, ...kids) => {
   const [name, ...classes] = tag.split(".");
@@ -105,6 +121,16 @@ function openDialog(cls, title, content, { onclose, foot } = {}) {
   d.showModal();
   return d;
 }
+// One block per thumbs up needed, or a plain bar when there are too many to count.
+function gauge(up, need) {
+  if (need > 12) return h("div.gauge.bar", {}, h("i.on", { style: `width:${Math.min(100, (up / need) * 100)}%` }));
+  return h("div.gauge", {}, Array.from({ length: need }, (_, n) => h(n < up ? "i.on" : "i")));
+}
+function celebrate() {
+  const el = h("div.win", { "aria-hidden": "true" }, h("i"), h("i"), mark(), h("b", {}, "Up for review"));
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1900);
+}
 const ask = (title, text, label, run) => {
   const d = openDialog("sheet", title, h("div.body", {}, h("p", {}, text),
     h("button.btn.no", { onclick: busy(async () => { await run(); d.close(); }) }, label),
@@ -132,8 +158,7 @@ const VIEWS = {
 function gate(title, text, button) {
   document.body.append($("toasts"));
   $("app").replaceChildren(h("div.gate", {},
-    h("div.thumbs", {}, icon("thumb"), icon("thumb", "flip")),
-    h("h1", {}, title), h("p", {}, text), button));
+    mark(), h("h1", {}, title), h("p", {}, text), button));
 }
 
 // ---------- frame ----------
@@ -141,10 +166,10 @@ function frame() {
   const item = (id, label, ic, cls = "") =>
     h(`button${cls}`, { id: `nav-${id}`, onclick: () => go(id) }, icon(ic), h("span", {}, label));
   $("app").replaceChildren(
-    h("div.top", {}, h("span.brand", {}, "Taylor Customs ideas"),
+    h("div.top", {}, logo(),
       h("button.avatar", { "aria-label": "Your account", onclick: account }, S.user.name[0].toUpperCase())),
     h("div.shell", {},
-      h("nav", { "aria-label": "Main" },
+      h("nav", { "aria-label": "Main" }, logo(),
         item("vote", "Vote", "thumb"), item("review", "Review", "clock"),
         h("button.add", { id: "nav-add", onclick: () => compose() }, icon("plus"), h("span", {}, "Add")),
         item("approved", "Approved", "check"),
@@ -155,7 +180,7 @@ function frame() {
 function account() {
   const d = openDialog("sheet", "Your account", h("div.body", {},
     h("p", {}, h("b", {}, S.user.name), h("br"), h("span.dim", {}, `${S.user.email}${isAdmin() ? " (admin)" : ""}`)),
-    h("button.btn", { onclick: busy(async () => { await api.signOut(); d.close(); }) }, api.demo ? "Reset the demo" : "Sign out")));
+    h("button.btn", { onclick: busy(async () => { await api.signOut(); d.close(); }) }, "Sign out")));
 }
 function go(view) {
   if (location.hash === `#${view}`) scrollTo({ top: 0, behavior: "smooth" });
@@ -317,8 +342,7 @@ function card(first) {
   });
   function burst(value) {
     box.querySelector(".burst")?.remove();
-    const b = h(`div.burst.${value === 1 ? "up" : "down"}`, {}, icon("thumb", ""));
-    if (value === -1) b.style.rotate = "180deg";
+    const b = h(`div.burst.${value === 1 ? "up" : "down"}`, {}, h("i"), h("i"), h("i"), h("span", {}, icon("thumb", value === 1 ? "" : "flip")));
     box.append(b);
     setTimeout(() => b.remove(), 800);
   }
@@ -326,7 +350,8 @@ function card(first) {
   const upN = h("span"), downN = h("span");
   const up = h("button.vote.up", { onclick: () => cast(1) }, icon("thumb"), upN);
   const down = h("button.vote.down", { onclick: () => cast(-1) }, icon("thumb", "flip"), downN);
-  const fill = h("i"), goalText = h("span.small.dim"), goal = h("div.goal", {}, h("div.bar", {}, fill), goalText);
+  let level = h("div.gauge");
+  const goalText = h("span.small.dim"), goal = h("div.goal", {}, level, goalText);
   const when = h("span.small.dim");
   const plan = h("div");
   const el = h("article.card", { id: `idea-${first.id}`, "aria-label": first.title },
@@ -349,8 +374,14 @@ function card(first) {
     down.setAttribute("aria-label", `Thumbs down, ${t.down}`);
     goal.hidden = i.status !== "voting";
     const need = Math.max(0, S.settings.threshold - t.up);
-    fill.style.width = `${Math.min(100, (t.up / S.settings.threshold) * 100)}%`;
-    goalText.textContent = need ? `${need} more thumbs up to reach admin review` : "Enough thumbs up for admin review";
+    if (el.level !== `${t.up}/${S.settings.threshold}`) {
+      el.level = `${t.up}/${S.settings.threshold}`;
+      const next = gauge(t.up, S.settings.threshold);
+      level.replaceWith(next);
+      level = next;
+    }
+    goal.classList.toggle("hot", need === 1);
+    goalText.textContent = need ? (need === 1 ? "One more thumbs up sends it to the admins" : `${need} more thumbs up to reach admin review`) : "Enough thumbs up for admin review";
     const left = Math.ceil((i.createdAt + S.settings.deleteAfterDays * 86400000 - Date.now()) / 86400000);
     when.textContent = `${i.authorName}, ` + ago(i.createdAt) + (i.status === "voting" && left <= 7 ? `, ${plural(Math.max(left, 1), "day")} left` : "");
   };
@@ -367,6 +398,7 @@ async function vote(idea, value, burst) {
   paint();
   try {
     const { promoted } = await api.vote(idea.id, next, S.user);
+    if (promoted) celebrate();
     if (promoted) toast(`"${idea.title}" is off to the admins!`, { label: "See it", run: () => go("review") });
   } catch (e) {
     fail(e);
@@ -406,8 +438,8 @@ function paintAside() {
   $("aside").replaceChildren(...[
     near.length > 0 && h("section", {}, h("h3", {}, "Closest to review"), near.map(({ i, up }) =>
       h("button.near", { onclick: () => activate(S.cards.get(i.id)) }, h("span", {}, h("span", {}, i.title), h("span.dim", {}, `${up}/${S.settings.threshold}`)),
-        h("div.bar", {}, h("i", { style: `width:${Math.min(100, (up / S.settings.threshold) * 100)}%` }))))),
-    S.view !== "admin" && h("section", {}, h("h3", { style: "margin-bottom:12px" }, "Keyboard"),
+        gauge(up, S.settings.threshold)))),
+    S.view !== "admin" && h("section", {}, h("h3", {}, "Keyboard"),
       h("div.keys", {}, h("span", {}, h("kbd", {}, "J"), " ", h("kbd", {}, "K")), "Next, previous",
         h("span", {}, h("kbd", {}, "U"), " ", h("kbd", {}, "D")), "Thumbs up, down", h("span", {}, h("kbd", {}, "N")), "Add an idea")),
   ].filter(Boolean));
@@ -649,7 +681,7 @@ function onSession({ state, user }) {
   stopIdeas(); stopQueue(); stopAdmin.forEach((s) => s()); stopAdmin = [];
   S.user = null;
   const out = () => h("button.btn", { onclick: busy(() => api.signOut()) }, "Use a different account");
-  if (state === "signedout") gate("Taylor Customs ideas", "Share a photo of what we should build next, and vote on everyone else's.", h("button.btn", { id: "sign-in", onclick: busy(() => api.signIn()) }, "Sign in with Google"));
+  if (state === "signedout") gate("What do we build next?", "Post a photo of your idea, vote on the rest, and see which ones make the cut.", h("button.btn", { id: "sign-in", onclick: busy(() => api.signIn()) }, "Sign in with Google"));
   if (state === "pending") gate("You're on the list", `An admin needs to approve ${user.email}. This page opens by itself once they do.`, out());
   if (state === "blocked") gate("No access", `${user.email} doesn't have access. Ask an admin if that's a mistake.`, out());
 }

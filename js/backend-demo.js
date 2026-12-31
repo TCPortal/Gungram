@@ -72,9 +72,10 @@ const changed = () => listeners.forEach((run) => run());
 const find = (id) => ideas.find((i) => i.id === id);
 
 export const demo = true;
-export const onSession = (callback) => callback({ state: "member", user: me });
-export const signIn = async () => {};
-export const signOut = async () => location.reload();
+let session;
+export const onSession = (callback) => { session = callback; signIn(); };
+export const signIn = async () => session({ state: "member", user: me });
+export const signOut = async () => session({ state: "signedout" });
 export const watchSettings = (cb) => watch(() => settings, cb);
 export const saveSettings = async (s) => { settings = s; changed(); };
 export const watchIdeas = (status, count, cb) =>

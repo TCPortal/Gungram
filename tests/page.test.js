@@ -27,7 +27,6 @@ const raw = async (fn) => { let out; await env.withSecurityRulesDisabled(async (
 
 async function open(who, opts = {}) {
   const ctx = await browser.newContext(opts);
-  await ctx.route("https://fonts.googleapis.com/**", (r) => r.fulfill({ body: "", contentType: "text/css" }));
   await ctx.route("https://www.gstatic.com/firebasejs/**", async (r) => r.fulfill({ body: await readFile("node_modules/firebase/" + r.request().url().split("/").pop()), contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } }));
   if (who) await ctx.route("**/js/firebase-settings.js", (r) => r.fulfill({ contentType: "text/javascript", body: 'export const firebaseConfig={apiKey:"x",authDomain:"demo-ideas.firebaseapp.com",projectId:"demo-ideas",appId:"1"};export const emulators=true;' }));
   const page = await ctx.newPage();
@@ -37,6 +36,8 @@ async function open(who, opts = {}) {
   await page.goto(who ? base : base + "?demo");
   if (who) {
     await page.locator("#sign-in").waitFor();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${SHOTS}/gate-${who}.png` });
     await page.evaluate(async (n) => {
       const A = await import("https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js");
       await A.signInWithCredential(A.getAuth(), A.GoogleAuthProvider.credential(JSON.stringify({ sub: n, email: `${n}@x.com`, email_verified: true, name: n })));
@@ -51,7 +52,9 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 test("whole journey: join, approve, post, vote, review, approve, clean up", { timeout: 90000 }, async () => {
   const boss = await open("Boss", { viewport: { width: 1280, height: 860 } });
   await boss.getByText("You're on the list").waitFor();
-  const uid = (await users()).Boss;
+  // The page shows this from its local copy, a moment before the server has it.
+  let uid;
+  for (let i = 0; !uid && i < 50; i++) { uid = (await users()).Boss; if (!uid) await boss.waitForTimeout(100); }
   await raw((d) => updateDoc(doc(d, "users", uid), { status: "approved", role: "admin" }));
   await boss.getByText("No ideas yet").waitFor();
 
@@ -76,7 +79,7 @@ test("whole journey: join, approve, post, vote, review, approve, clean up", { ti
   await ann.locator(".card img.on").waitFor();
   const size = await raw(async (d) => (await getDocs(collection(d, "images"))).docs[0].data().jpeg.toUint8Array().length);
   assert.ok(size > 5000 && size <= 409600, `stored ${size}`);
-  assert.equal(await ann.locator(".card h3").innerText(), "<b>Fire pit</b>");
+  assert.equal(await ann.locator(".card h3").textContent(), "<b>Fire pit</b>");
 
   // Double-tap votes up; the other person sees it live.
   await boss.locator("#nav-vote").click();
@@ -94,6 +97,8 @@ test("whole journey: join, approve, post, vote, review, approve, clean up", { ti
 
   await boss.keyboard.press("u");
   await boss.getByText(/off to the admins/).waitFor();
+  await boss.waitForTimeout(500);
+  await boss.screenshot({ path: `${SHOTS}/win.png` });
   await ann.getByText("No ideas yet").waitFor();
 
   await boss.locator("#nav-admin").click();
