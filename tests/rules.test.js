@@ -36,8 +36,17 @@ test("outsiders, pending and blocked people see nothing", async () => {
     await no(getDoc(doc(db(u), "images", ID)));
     await no(post(u, { id: "8000000000001-abcdefgh" }));
   }
-  await no(getDoc(doc(db("ann", { firebase: { sign_in_provider: "password" } }), "ideas", ID)));
+  await no(getDoc(doc(db("ann", { firebase: { sign_in_provider: "anonymous" } }), "ideas", ID)));
   await yes(getDoc(doc(db("ann"), "ideas", ID)));
+});
+test("email sign-in works like Google, once the address is confirmed", async () => {
+  await put();
+  const email = (o) => ({ firebase: { sign_in_provider: "password" }, ...o });
+  await yes(getDoc(doc(db("ann", email()), "ideas", ID)));
+  await no(getDoc(doc(db("ann", email({ email_verified: false })), "ideas", ID)));
+  const me = { name: "New", email: "new@x.com", status: "pending", role: "member", createdAt: serverTimestamp() };
+  await no(setDoc(doc(db("new", email({ email_verified: false })), "users", "new"), me));
+  await yes(setDoc(doc(db("new", email()), "users", "new"), me));
 });
 test("joining only works as a pending member", async () => {
   const me = (o) => ({ name: "New", email: "new@x.com", status: "pending", role: "member", createdAt: serverTimestamp(), ...o });

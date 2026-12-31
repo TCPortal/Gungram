@@ -89,6 +89,12 @@ function explain(error) {
   console.error(error);
   if (/popup-blocked/.test(code)) return "Your browser blocked the sign-in window. Allow pop-ups for this page and try again.";
   if (/unauthorized-domain/.test(code)) return "This web address isn't on Firebase's list of authorized domains yet.";
+  if (/email-already-in-use/.test(code)) return "That email already has an account. Sign in instead, or use the Google button if that's how you joined.";
+  if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(code)) return "That email and password don't match. Try again, or reset your password.";
+  if (/weak-password|password-does-not-meet/.test(code)) return "Pick a stronger password, with at least 8 characters.";
+  if (/invalid-email/.test(code)) return "Check the email address. It doesn't look right.";
+  if (/too-many-requests/.test(code)) return "Too many tries. Wait a few minutes, then try again.";
+  if (/operation-not-allowed/.test(code)) return "Email sign-in isn't turned on yet. Use Google for now.";
   if (/unavailable|network/.test(code)) return "You seem to be offline. Try again when you're connected.";
   if (/resource-exhausted/.test(code)) return "The free daily limit is used up. It resets overnight.";
   if (/permission-denied/.test(code)) return "That wasn't allowed. The idea may have changed or been removed.";
@@ -182,8 +188,58 @@ const installTip = () => canInstall() && isPhone && !tipHidden() && h("div.tip",
 function gate(title, text, button) {
   document.body.append($("toasts"));
   $("app").replaceChildren(h("div.gate", {},
-    mark(), h("h1", {}, title), h("p", {}, text), h("div.gatebtns", {}, button,
+    mark(), h("h1", {}, title), h("p", {}, text), h("div.gatebtns", {}, ...[button].flat(),
       canInstall() && isPhone && h("button.btn.alt", { onclick: () => install() }, "Install the app"))));
+}
+
+function emailForm(joining = false) {
+  const field = (id, label, props) => h("label.f", {}, label, h("input", { id, name: id, required: true, ...props }));
+  const error = h("p.err-text", { role: "alert" });
+  const draw = () => {
+    error.textContent = "";
+    const kept = $("email")?.value || "";
+    const password = field("password", "Password", { type: "password", minLength: joining ? 8 : 1, autocomplete: joining ? "new-password" : "current-password" });
+    const go = h("button.btn.main", { type: "submit" }, joining ? "Create account" : "Sign in");
+    const form = h("form.body", { onsubmit: async (e) => {
+      e.preventDefault();
+      if (go.disabled) return;
+      go.disabled = true;
+      error.textContent = "";
+      const [email, secret] = [$("email").value.trim(), $("password").value];
+      try {
+        if (joining) await api.signUpEmail($("name").value.trim(), email, secret);
+        else await api.signInEmail(email, secret);
+      } catch (x) { error.textContent = explain(x) || ""; } finally { go.disabled = false; }
+    } },
+    joining && field("name", "Your name", { type: "text", autocomplete: "name", maxLength: 100, pattern: ".*\\S.*" }),
+    field("email", "Email", { type: "email", autocomplete: "username", value: kept }),
+    password,
+    h("label.check", {}, h("input", { type: "checkbox", onchange: (e) => { $("password").type = e.target.checked ? "text" : "password"; } }), "Show password"),
+    joining && h("p.small.dim", {}, "Use at least 8 characters. We'll email you a link to confirm your address."),
+    error, go,
+    !joining && h("button.link", { type: "button", onclick: busy(async () => {
+      if (!$("email").reportValidity()) return;
+      try { await api.resetPassword($("email").value.trim()); } catch (x) { if (!/user-not-found/.test(x.code)) throw x; }
+      toast("If that email has an account, a reset link is on its way. Check your spam folder too.");
+    }) }, "Forgot your password?"),
+    h("button.link", { type: "button", onclick: () => { joining = !joining; draw(); } }, joining ? "Already have an account? Sign in" : "New here? Create an account"));
+    d.querySelector(".body")?.remove();
+    d.querySelector("h2").textContent = joining ? "Create your account" : "Sign in with email";
+    d.append(form);
+  };
+  const d = openDialog("sheet", "Sign in with email");
+  draw();
+}
+// While someone is confirming their email, look for it now and then and open the page by itself.
+let watching;
+function waitForEmail() {
+  clearInterval(watching);
+  let left = 120;
+  watching = setInterval(() => {
+    if (document.hidden) return;
+    if (!left--) return clearInterval(watching);
+    api.checkEmail().catch((e) => console.warn(e));
+  }, 5000);
 }
 
 // ---------- frame ----------
@@ -711,13 +767,25 @@ function onSession({ state, user }) {
   const key = JSON.stringify([state, user]);
   if (key === shown) return;
   shown = key;
+  clearInterval(watching);
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   draft = null;
   if (state === "member") { S.user = user; return begin(); }
   stopIdeas(); stopQueue(); stopAdmin.forEach((s) => s()); stopAdmin = [];
   S.user = null;
   const out = () => h("button.btn", { onclick: busy(() => api.signOut()) }, "Use a different account");
-  if (state === "signedout") gate("What do we build next?", "Post a photo of your idea, vote on the rest, and see which ones make the cut.", h("button.btn", { id: "sign-in", onclick: busy(() => api.signIn()) }, "Sign in with Google"));
+  if (state === "signedout") gate("What do we build next?", "Post a photo of your idea, vote on the rest, and see which ones make the cut.", [
+    h("button.btn", { id: "sign-in", onclick: busy(() => api.signIn()) }, "Sign in with Google"),
+    h("button.btn.alt", { id: "use-email", onclick: () => emailForm() }, "Use email instead")]);
+  if (state === "verify") {
+    gate("Check your email", `Open the link we sent to ${user.email}, then come back here. If you can't find it, look in your spam folder.`, [
+      h("button.btn", { onclick: busy(async () => { if (!(await api.checkEmail())) toast("Not confirmed yet. Open the link in the email first."); }) }, "I've confirmed it"),
+      h("button.btn.alt", { onclick: busy(async () => { await api.resendEmail(); toast("Sent again. It can take a minute."); }) }, "Send it again"),
+      h("button.btn.alt", { onclick: busy(() => api.signOut()) }, "Use a different account")]);
+    waitForEmail();
+  }
+  if (state === "refused") gate("Not ready yet", `We couldn't open the page for ${user.email}. Tell your admin, then try again.`, [
+    h("button.btn", { onclick: () => location.reload() }, "Try again"), h("button.btn.alt", { onclick: busy(() => api.signOut()) }, "Use a different account")]);
   if (state === "pending") gate("You're on the list", `An admin needs to approve ${user.email}. This page opens by itself once they do.`, out());
   if (state === "blocked") gate("No access", `${user.email} doesn't have access. Ask an admin if that's a mistake.`, out());
 }

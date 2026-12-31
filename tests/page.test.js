@@ -25,15 +25,15 @@ before(async () => {
 after(async () => { await browser?.close(); await env?.cleanup(); server?.close(); });
 const raw = async (fn) => { let out; await env.withSecurityRulesDisabled(async (c) => { out = await fn(c.firestore()); }); return out; };
 
-async function open(who, opts = {}) {
+async function open(who, opts = {}, live = !!who) {
   const ctx = await browser.newContext(opts);
   await ctx.route("https://www.gstatic.com/firebasejs/**", async (r) => r.fulfill({ body: await readFile("node_modules/firebase/" + r.request().url().split("/").pop()), contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } }));
-  if (who) await ctx.route("**/js/firebase-settings.js", (r) => r.fulfill({ contentType: "text/javascript", body: 'export const firebaseConfig={apiKey:"x",authDomain:"demo-ideas.firebaseapp.com",projectId:"demo-ideas",appId:"1"};export const emulators=true;' }));
+  if (live) await ctx.route("**/js/firebase-settings.js", (r) => r.fulfill({ contentType: "text/javascript", body: 'export const firebaseConfig={apiKey:"x",authDomain:"demo-ideas.firebaseapp.com",projectId:"demo-ideas",appId:"1"};export const emulators=true;' }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(9000);
   page.on("pageerror", (e) => problems.push(`${who}: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) problems.push(`${who}: ${m.text()}`); });
-  await page.goto(who ? base : base + "?demo");
+  await page.goto(live ? base : base + "?demo");
   if (who) {
     await page.locator("#sign-in").waitFor();
     await page.waitForTimeout(900);
@@ -145,6 +145,47 @@ test("whole journey: join, approve, post, vote, review, approve, clean up", { ti
   await ann.getByRole("button", { name: "Sign out" }).tap();
   await ann.locator("#sign-in").waitFor();
   assert.deepEqual(problems, []);
+});
+
+test("joining with an email and password", { timeout: 60000 }, async () => {
+  const codes = async (type) => (await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-ideas/oobCodes")).json()).oobCodes.filter((c) => c.requestType === type && c.email === "cara@work.test");
+  const page = await open(null, phone, true);
+  await page.locator("#use-email").tap();
+  await page.getByRole("button", { name: "New here? Create an account" }).tap();
+  await page.locator("#name").fill("Cara");
+  await page.locator("#email").fill("cara@work.test");
+  await page.locator("#password").fill("first-pass-1");
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/join.png` });
+  await page.getByRole("button", { name: "Create account" }).tap();
+  await page.getByText("Check your email").waitFor();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/verify.png` });
+  await page.getByRole("button", { name: "I've confirmed it" }).tap();
+  await page.getByText("Not confirmed yet").waitFor();
+  assert.equal((await users()).Cara, undefined);
+  await fetch((await codes("VERIFY_EMAIL"))[0].oobLink);
+  await page.getByText("You're on the list").waitFor(); // by itself
+  let uid;
+  for (let i = 0; !uid && i < 50; i++) { uid = (await users()).Cara; if (!uid) await page.waitForTimeout(100); }
+  await raw((d) => updateDoc(doc(d, "users", uid), { status: "approved" }));
+  await page.locator("#nav-vote").waitFor();
+  await page.getByRole("button", { name: "Your account" }).tap();
+  await page.getByRole("button", { name: "Sign out" }).tap();
+
+  await page.locator("#use-email").tap();
+  await page.locator("#email").fill("cara@work.test");
+  await page.locator("#password").fill("wrong-pass");
+  await page.getByRole("button", { name: "Sign in", exact: true }).tap();
+  await page.getByText("don't match").waitFor();
+  await page.getByRole("button", { name: "Forgot your password?" }).tap();
+  await page.getByText("reset link is on its way").waitFor();
+  assert.equal((await codes("PASSWORD_RESET")).length, 1);
+  await page.locator("#password").fill("first-pass-1");
+  await page.getByRole("button", { name: "Sign in", exact: true }).tap();
+  await page.locator("#nav-vote").waitFor();
+  assert.deepEqual(problems.filter((p) => !/auth\/(wrong-password|invalid-credential)|status of 400/.test(p)), []);
+  problems.length = 0; // those two come from the wrong password on purpose
 });
 
 test("demo works and fits every screen", { timeout: 60000 }, async () => {

@@ -177,15 +177,17 @@ dialog.light{background:#000;height:100dvh}
 @keyframes win{0%{opacity:0}10%,78%{opacity:1}100%{opacity:0}}
 
 /* sign-in */
-.gate{position:relative;min-height:100dvh;overflow:hidden;display:grid;align-content:end;gap:20px;padding:32px 24px calc(48px + env(safe-area-inset-bottom,0px));background:var(--stripes),#000}
-.gate>.tc{position:absolute;left:24px;top:9%;width:min(calc(100vw - 48px),58vh);color:#fff}
+.gate{position:relative;min-height:100dvh;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:20px;padding:calc(32px + env(safe-area-inset-top,0px)) 24px calc(48px + env(safe-area-inset-bottom,0px));background:var(--stripes),#000}
+.gate>.tc{width:min(100%,38dvh);margin-bottom:auto;color:#fff}
 .gate>.tc path{animation:cut .7s cubic-bezier(.2,.9,.3,1) both}.gate>.tc path+path{animation-delay:.12s}
 @keyframes cut{from{transform:translate(-75px,60px);opacity:0}}
 .gate>*:not(.tc){position:relative}
 .gate h1{font-size:clamp(54px,15vw,112px);line-height:.88;max-width:9ch}
 .gate p{max-width:36ch;font-size:18px;overflow-wrap:anywhere}
 .gate .btn{background:#fff;color:#000;min-height:60px;padding:0 30px;font-size:22px;justify-self:start}
-.gatebtns{display:flex;flex-wrap:wrap;gap:10px}.gate .btn.alt{background:#2b2b2b;color:#fff}.gate .btn.alt:hover:not(:disabled){background:#3b3b3b}
+.gatebtns{display:flex;flex-wrap:wrap;gap:10px}@media(max-width:699px){.gatebtns .btn{width:100%}}
+.link{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}.check input:not([type=file]){width:22px;height:22px;min-height:0;accent-color:#fff}.gate .btn.alt{background:#2b2b2b;color:#fff}.gate .btn.alt:hover:not(:disabled){background:#3b3b3b}
 .gate .btn:hover:not(:disabled){background:#dcdcdc}
 
 @media(min-width:700px){
@@ -207,7 +209,7 @@ dialog.light{background:#000;height:100dvh}
  dialog.sheet{width:min(420px,94vw);margin:auto}
  .wide .rv{grid-template-columns:5fr 6fr;gap:32px}.rv>div:first-child img{max-height:60dvh}
  #toasts{bottom:24px}
- .gate{padding:0 7vw 9vh}.gate>.tc{left:auto;right:5vw;top:9%;width:min(52vw,96vh)}
+ .gate{padding:0 7vw 9vh}.gate>.tc{position:absolute;margin:0;right:5vw;top:9%;width:min(52vw,96vh)}
 }
 @media(min-width:1080px){
  .shell{grid-template-columns:232px minmax(0,1fr) 304px}

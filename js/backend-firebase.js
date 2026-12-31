@@ -29,13 +29,18 @@ const toIdea = (snap) => {
 
 export const demo = false;
 
+let enter = () => {};
 export function onSession(callback, onError) {
   let stop = () => {};
-  A.onAuthStateChanged(auth, (user) => {
+  enter = (user) => {
     stop();
     stop = () => {};
     if (!user) return callback({ state: "signedout" });
+    // An admin approves people by their address, so it has to be proven first.
+    if (!user.emailVerified) return callback({ state: "verify", user: { email: user.email } });
     const ref = F.doc(db, "users", user.uid);
+    const refused = (e) => (e.code === "permission-denied"
+      ? callback({ state: "refused", user: { email: user.email } }) : onError(e));
     stop = F.onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
       if (!snap.exists()) {
         if (snap.metadata.fromCache) return;
@@ -45,7 +50,7 @@ export function onSession(callback, onError) {
           status: "pending",
           role: "member",
           createdAt: F.serverTimestamp(),
-        }).catch(onError);
+        }).catch(refused);
         return;
       }
       const d = snap.data();
@@ -53,8 +58,9 @@ export function onSession(callback, onError) {
         state: d.status === "approved" ? "member" : d.status,
         user: { uid: user.uid, name: d.name, email: d.email, role: d.role },
       });
-    }, onError);
-  });
+    }, refused);
+  };
+  A.onAuthStateChanged(auth, (user) => enter(user));
 }
 
 export const signIn = () => {
@@ -62,6 +68,26 @@ export const signIn = () => {
   provider.setCustomParameters({ prompt: "select_account" });
   return A.signInWithPopup(auth, provider);
 };
+
+const back = () => ({ url: location.origin + location.pathname });
+export const signInEmail = (email, password) => A.signInWithEmailAndPassword(auth, email, password);
+export async function signUpEmail(name, email, password) {
+  const { user } = await A.createUserWithEmailAndPassword(auth, email, password);
+  await A.updateProfile(user, { displayName: name });
+  await A.sendEmailVerification(user, back());
+}
+export const resetPassword = (email) => A.sendPasswordResetEmail(auth, email, back());
+export const resendEmail = () => A.sendEmailVerification(auth.currentUser, back());
+// Resolves to true, and opens the page, once the link in the email has been used.
+export async function checkEmail() {
+  const user = auth.currentUser;
+  if (!user) return false;
+  await user.reload();
+  if (!user.emailVerified) return false;
+  await user.getIdToken(true);
+  enter(user);
+  return true;
+}
 
 export async function signOut() {
   await A.signOut(auth);
