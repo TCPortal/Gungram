@@ -189,6 +189,18 @@ test("joining with an email and password", { timeout: 60000 }, async () => {
   problems.length = 0; // those two come from the wrong password on purpose
 });
 
+test("saying so when the confirmation email can't be sent", { timeout: 60000 }, async () => {
+  const page = await open(null, phone, true);
+  await page.route("**/accounts:sendOobCode*", (r) => r.fulfill({ status: 400, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"error":{"code":400,"message":"TOO_MANY_ATTEMPTS_TRY_LATER"}}' }));
+  await page.locator("#use-email").tap();
+  await page.getByRole("button", { name: "New here? Create an account" }).tap();
+  await page.locator("#name").fill("Eli");
+  await page.locator("#email").fill("eli@work.test");
+  await page.locator("#password").fill("first-pass-1");
+  await page.getByRole("button", { name: "Create account" }).tap();
+  await page.getByText("We couldn't send the email").waitFor();
+  problems.length = 0; // the refused request, on purpose
+});
 // Firebase remembers a sign-in for up to an hour, "not confirmed" included.
 test("confirming the email while the page is closed", { timeout: 60000 }, async () => {
   const page = await open(null, phone, true);

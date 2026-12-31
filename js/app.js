@@ -209,7 +209,11 @@ function emailForm(joining = false) {
       try {
         if (joining) await api.signUpEmail($("name").value.trim(), email, secret);
         else await api.signInEmail(email, secret);
-      } catch (x) { error.textContent = explain(x) || ""; } finally { go.disabled = false; }
+      } catch (x) {
+        // Once the account exists this form is gone, so say it on the page if the email couldn't be sent.
+        if (form.isConnected) error.textContent = explain(x) || "";
+        else { console.warn(x); toast("We couldn't send the email. Wait a few minutes, then tap Send it again."); }
+      } finally { go.disabled = false; }
     } },
     joining && field("name", "Your name", { type: "text", autocomplete: "name", maxLength: 100, pattern: ".*\\S.*" }),
     field("email", "Email", { type: "email", autocomplete: "username", value: kept }),
