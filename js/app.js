@@ -154,11 +154,36 @@ const VIEWS = {
   approved: { label: "Approved", icon: "check", status: "approved", title: "Approved", intro: "These are going ahead, with the plan for each one." },
 };
 
+// ---------- install on a phone or computer ----------
+const isPhone = matchMedia("(pointer: coarse)").matches;
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const canInstall = () => !api.demo && !installed() && (isPhone || !!window.installOffer);
+async function install() {
+  const offer = window.installOffer;
+  if (offer) {
+    window.installOffer = null; // each offer works once
+    offer.prompt();
+    if ((await offer.userChoice).outcome === "accepted") $("install-tip")?.remove();
+    return;
+  }
+  const steps = isApple
+    ? ["Tap the Share button in your browser. It's a square with an arrow pointing up.", "Scroll down and tap Add to Home Screen.", "Tap Add."]
+    : ["Open your browser's menu, usually three dots or lines.", "Tap Install app or Add to Home screen.", "Tap Install or Add."];
+  openDialog("sheet", "Install the app", h("div.body", {}, h("ol.steps", {}, steps.map((s) => h("li", {}, s))),
+    isApple && h("p.dim", {}, "You'll need to sign in once more inside the app.")));
+}
+const tipHidden = () => { try { return localStorage.getItem("install-tip") === "hidden"; } catch { return false; } };
+const installTip = () => canInstall() && isPhone && !tipHidden() && h("div.tip", { id: "install-tip" },
+  mark(), h("span", {}, "Put this on your home screen"), h("button.btn.main", { onclick: () => install() }, "Install"),
+  h("button.icon", { "aria-label": "Hide", onclick: () => { $("install-tip").remove(); try { localStorage.setItem("install-tip", "hidden"); } catch { /* shows again next time */ } } }, icon("close")));
+
 // ---------- sign-in screens ----------
 function gate(title, text, button) {
   document.body.append($("toasts"));
   $("app").replaceChildren(h("div.gate", {},
-    mark(), h("h1", {}, title), h("p", {}, text), button));
+    mark(), h("h1", {}, title), h("p", {}, text), h("div.gatebtns", {}, button,
+      canInstall() && isPhone && h("button.btn.alt", { onclick: () => install() }, "Install the app"))));
 }
 
 // ---------- frame ----------
@@ -180,6 +205,7 @@ function frame() {
 function account() {
   const d = openDialog("sheet", "Your account", h("div.body", {},
     h("p", {}, h("b", {}, S.user.name), h("br"), h("span.dim", {}, `${S.user.email}${isAdmin() ? " (admin)" : ""}`)),
+    canInstall() && h("button.btn.main", { onclick: () => { d.close(); install(); } }, "Install the app"),
     h("button.btn", { onclick: busy(async () => { await api.signOut(); d.close(); }) }, "Sign out")));
 }
 function go(view) {
@@ -231,6 +257,7 @@ function feed() {
   $("main").replaceChildren(...[
     api.demo && h("p.demo", {}, "Demo with sample ideas. Try anything: nothing is saved."),
     v.title && h("div.pagehead", {}, h("h1", {}, v.title), h("p.dim", {}, v.intro)),
+    S.view === "vote" && installTip(),
     S.view === "vote" && h("div.chips", { role: "group", "aria-label": "Show" }, chip("all", "Newest"), chip("todo", "Needs your vote"), chip("mine", "My ideas")),
     h("div", { id: "list" }, h("div.skeleton"), h("div.skeleton")),
     h("div", { id: "end" }),
@@ -689,6 +716,7 @@ addEventListener("hashchange", route);
 try {
   api = await import(useDemo ? "./backend-demo.js" : "./backend-firebase.js");
   api.onSession(onSession, fail);
+  if (!api.demo) navigator.serviceWorker?.register("sw.js").catch((e) => console.warn("Install support is off", e));
 } catch (e) {
   console.error(e);
   gate("Couldn't load", "Check your connection, then try again.", h("button.btn", { onclick: () => location.reload() }, "Try again"));

@@ -33,6 +33,13 @@ It is a plain web page for GitHub Pages, with no build step. Firebase handles si
 - **Votes** are one per person and checked by the rules. The page shows only totals, but a technical member could look up who voted which way.
 - **Cost and method** are visible only to admins until an idea is approved.
 
+## Installing it as an app
+
+- **Android (Chrome):** open the page and tap Install the app, or Install in the strip at the top. If nothing pops up, open the browser menu, tap Install app or Add to Home screen, then Install or Add.
+- **iPhone:** open the page, tap Share, scroll down, tap Add to Home Screen, then Add. Sign in once more inside the app.
+
+Nothing is saved for offline use (`sw.js` only shows a "You're offline" message), so the app always opens the current version.
+
 ## Tests
 
 `npm install`, then `npm test`. Needs Java 21 and Google Chrome. Runs against a local copy of Firebase, never the real one.

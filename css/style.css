@@ -51,6 +51,8 @@ nav .add{color:#fff}nav .add svg{background:#fff;color:#000;clip-path:var(--slan
 .badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 5px;background:var(--down);color:#000;font:700 14px/20px Barlow,sans-serif;text-align:center}
 main{padding:0 0 calc(var(--nav) + 32px + env(safe-area-inset-bottom,0px));max-width:620px;margin:auto}
 .demo{background:var(--stripes),var(--panel);padding:10px 16px;font-size:14px;text-align:center}
+.tip{display:flex;align-items:center;gap:12px;padding:10px 4px 10px 16px;background:var(--stripes),var(--panel);font-weight:600}.tip svg.tc{width:40px;flex:none}.tip span{flex:1;line-height:1.25}
+.steps{margin:0;padding-left:24px;display:grid;gap:12px}.steps li::marker{font-weight:700}
 .pagehead{padding:28px 16px 14px;display:grid;gap:8px}
 .chips{display:flex;gap:4px;padding:14px 16px;overflow-x:auto;scrollbar-width:none}
 .chips button{min-height:44px;padding:0 22px;clip-path:var(--slant);--cut:12px;background:#222;font:700 17px/1 var(--head);text-transform:uppercase;white-space:nowrap;flex:none}
@@ -138,7 +140,7 @@ dialog>.dh{position:sticky;top:0;z-index:2;background:var(--panel);display:flex;
 dialog .body{padding:18px 16px;display:grid;gap:18px}
 dialog .df{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:10px}
 dialog .df .btn{flex:1;padding:0 10px}
-dialog.sheet{height:auto;max-height:90dvh;margin:auto 0 0;padding-bottom:env(safe-area-inset-bottom,0px);border-top:4px solid #fff}
+dialog.sheet{height:fit-content;max-height:90dvh;margin:auto 0 0;padding-bottom:env(safe-area-inset-bottom,0px);border-top:4px solid #fff}
 .sheet .btn{width:100%}
 .drop{border:2px dashed #6b6b6b;background:var(--stripes);min-height:250px;display:grid;place-items:center;align-content:center;gap:8px;text-align:center;padding:16px;cursor:pointer;width:100%}
 .drop b{font:800 28px/1 var(--head);text-transform:uppercase}
@@ -180,6 +182,7 @@ dialog.light{background:#000;height:100dvh}
 .gate h1{font-size:clamp(54px,15vw,112px);line-height:.88;max-width:9ch}
 .gate p{max-width:36ch;font-size:18px;overflow-wrap:anywhere}
 .gate .btn{background:#fff;color:#000;min-height:60px;padding:0 30px;font-size:22px;justify-self:start}
+.gatebtns{display:flex;flex-wrap:wrap;gap:10px}.gate .btn.alt{background:#2b2b2b;color:#fff}.gate .btn.alt:hover:not(:disabled){background:#3b3b3b}
 .gate .btn:hover:not(:disabled){background:#dcdcdc}
 
 @media(min-width:700px){
@@ -196,7 +199,7 @@ dialog.light{background:#000;height:100dvh}
  .card{background:var(--panel);border:0;padding-bottom:22px;margin:14px 0 34px}
  .card.active{box-shadow:0 0 0 3px #fff}
  .card h3{font-size:34px}.card header{padding-top:16px}
- dialog{width:min(580px,94vw);height:auto;max-height:92dvh;margin:auto}
+ dialog{width:min(580px,94vw);height:fit-content;max-height:92dvh;margin:auto}
  dialog.wide{width:min(1020px,94vw)}dialog.light{width:100vw;height:100dvh;max-height:none}
  dialog.sheet{width:min(420px,94vw);margin:auto}
  .wide .rv{grid-template-columns:5fr 6fr;gap:32px}.rv>div:first-child img{max-height:60dvh}

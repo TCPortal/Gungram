@@ -8,7 +8,7 @@ import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, updateDoc, setDoc, Timestamp, Bytes, collection, getDocs } from "firebase/firestore";
 
 const SHOTS = process.env.SHOTS || "/tmp/shots";
-const TYPES = { html: "text/html", js: "text/javascript", css: "text/css" };
+const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", png: "image/png", webmanifest: "application/manifest+json" };
 let server, browser, env, base;
 const problems = [];
 before(async () => {
@@ -64,6 +64,11 @@ test("whole journey: join, approve, post, vote, review, approve, clean up", { ti
   await boss.getByRole("button", { name: /People \(1 waiting\)/ }).click();
   await boss.getByRole("button", { name: "Approve", exact: true }).click();
   await ann.getByText("No ideas yet").waitFor();
+  await ann.locator("#install-tip").getByRole("button", { name: "Install", exact: true }).tap();
+  await ann.getByText("Tap Install app or Add to Home screen.").waitFor();
+  await ann.waitForTimeout(400);
+  await ann.screenshot({ path: `${SHOTS}/install.png` });
+  await ann.getByRole("button", { name: "Close" }).tap();
 
   await boss.getByRole("button", { name: "Settings" }).click();
   await boss.locator("#threshold").fill("2");
