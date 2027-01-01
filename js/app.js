@@ -7,6 +7,7 @@ let api;
 
 // ---------- small helpers ----------
 const PATHS = {
+  swap: "M7 3L2.500 8H6v9h2V8h3.500L7 3zm10 18l4.500-5H18V7h-2v9h-3.500L17 21z",
   thumb: "M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z",
   plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
   check: "M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z",
@@ -148,7 +149,7 @@ const PAGE = 10;
 const S = {
   user: null, settings: { threshold: 5, deleteAfterDays: 30 }, view: "vote", filter: "all",
   ideas: [], loaded: false, count: PAGE, cards: new Map(), pending: new Map(), keep: new Set(),
-  people: [], queue: [], active: null, adminTab: "queue",
+  people: [], queue: [], sort: "new", rank: new Map(), active: null, adminTab: "queue",
 };
 let stopIdeas = () => {};
 let stopQueue = () => {};
@@ -285,7 +286,8 @@ function route() {
   S.active = null;
   scrollTo(0, 0);
   if (view === "admin") return admin();
-  S.count = PAGE;
+  S.count = view === "vote" ? 500 : PAGE; // sorting and counting need every idea; photos still load as you reach them
+  S.rank = new Map();
   S.loaded = false;
   S.ideas = [];
   S.filter = "all";
@@ -304,9 +306,18 @@ const more = new IntersectionObserver((entries) => {
 
 function feed() {
   const v = VIEWS[S.view];
+  // The first button shows the order in use. Tapping it while it's on switches to the other order.
+  const order = () => (S.sort === "most" ? ["Most", icon("thumb"), icon("swap")] : ["Newest", icon("swap")]);
   const chip = (id, label) => h("button", {
     "aria-pressed": String(S.filter === id), "data-filter": id,
-    onclick: () => {
+    onclick: (e) => {
+      if (id === "all") {
+        if (S.filter === "all") S.sort = S.sort === "most" ? "new" : "most";
+        rank();
+        e.currentTarget.replaceChildren(...order());
+        e.currentTarget.setAttribute("aria-label", orderName());
+        scrollTo(0, 0);
+      }
       S.filter = id;
       S.keep.clear();
       document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === id)));
@@ -318,14 +329,76 @@ function feed() {
     api.demo && h("p.demo", {}, "Demo with sample ideas. Try anything: nothing is saved."),
     v.title && h("div.pagehead", {}, h("h1", {}, v.title), h("p.dim", {}, v.intro)),
     S.view === "vote" && installTip(),
-    S.view === "vote" && h("div.chips", { role: "group", "aria-label": "Show" }, chip("all", "Newest"), chip("todo", "Needs your vote"), chip("mine", "My ideas")),
+    S.view === "vote" && h("div.chips", { role: "group", "aria-label": "Show" }, chip("all", order()), chip("todo", "Needs your vote"), chip("mine", "My ideas")),
+    S.view === "vote" && h("div", { id: "progress", hidden: true }),
     h("div", { id: "list" }, h("div.skeleton"), h("div.skeleton")),
     h("div", { id: "end" }),
+    S.view === "vote" && h("div", { id: "missed", hidden: true, role: "region", "aria-label": "Ideas you passed without voting" }),
   ].filter(Boolean));
+  document.querySelector('[data-filter="all"]')?.setAttribute("aria-label", orderName());
   subscribe();
   more.disconnect();
   more.observe($("end"));
 }
+const orderName = () => (S.sort === "most" ? "Most thumbs up first. Tap for newest" : "Newest first. Tap for most thumbs up");
+// The order is fixed when it's picked, so an idea doesn't move away while someone votes on it.
+function rank() {
+  S.rank = new Map([...S.ideas].sort((a, b) => tally(b).up - tally(a).up || b.createdAt - a.createdAt).map((i, n) => [i.id, n]));
+}
+
+// ---------- getting a vote on every idea ----------
+const openIdeas = () => S.ideas.filter((i) => !expired(i));
+function paintProgress() {
+  const bar = $("progress");
+  if (!bar) return;
+  const all = openIdeas(), left = all.filter((i) => !myVote(i)).length;
+  bar.hidden = !all.length;
+  bar.classList.toggle("done", !left);
+  bar.replaceChildren(
+    h("div", {}, h("b", {}, left ? `${all.length - left} of ${all.length} voted` : "You voted on every idea"), gauge(all.length - left, all.length)),
+    ...(left ? [h("button.btn.main", { onclick: nextUp }, `Next (${left})`)] : [icon("check")]));
+  paintMissed();
+}
+// Goes to the next idea without a vote, starting below where you are.
+function nextUp() {
+  const waiting = [...$("list").children].filter((c) => c.idea && !myVote(c.idea()));
+  const next = waiting.find((c) => c.getBoundingClientRect().top > 150) || waiting[0];
+  if (next) return next.scrollIntoView({ behavior: "smooth", block: "start" });
+  S.filter === "all" ? scrollTo({ top: 0, behavior: "smooth" }) : document.querySelector('[data-filter="todo"]').click();
+}
+// An idea that scrolls away without a vote waits in a bar at the bottom, ready to be voted on right there.
+let answering = false;
+function paintMissed() {
+  const bar = $("missed");
+  if (!bar || answering) return;
+  const missed = [...$("list").children].filter((c) => c.idea && !myVote(c.idea()) && c.querySelector(".votes").getBoundingClientRect().bottom < 120);
+  const c = missed.at(-1);
+  bar.hidden = !c;
+  document.body.classList.toggle("missing", !!c);
+  const key = c ? `${c.id}/${missed.length}` : "";
+  if (bar.dataset.key === key) return;
+  bar.dataset.key = key;
+  if (!c) return;
+  const i = c.idea(), img = h("img", { alt: "" });
+  api.imageUrl(i.id).then((u) => { img.src = u; }, () => {});
+  const say = (value, label) => h(`button.vote.${value === 1 ? "up" : "down"}`, { "aria-label": `${label}: ${i.title}`, onclick: (e) => {
+    answering = true;
+    e.currentTarget.setAttribute("aria-pressed", "true");
+    c.cast(value);
+    setTimeout(() => { answering = false; paintMissed(); }, 550);
+  } }, icon("thumb", value === 1 ? "" : "flip"));
+  bar.replaceChildren(
+    h("button.what", { "aria-label": `Go back to ${i.title}`, onclick: () => c.scrollIntoView({ behavior: "smooth", block: "start" }) }, img,
+      h("span", {}, h("span.small", {}, missed.length > 1 ? `${missed.length} without your vote` : "No vote from you yet"), h("b", {}, i.title))),
+    h("div.votes", {}, say(1, "Thumbs up"), say(-1, "Thumbs down")));
+}
+let ticking = false;
+addEventListener("scroll", () => {
+  if (ticking) return;
+  ticking = true;
+  requestAnimationFrame(() => { ticking = false; paintMissed(); });
+}, { passive: true });
+
 function subscribe() {
   stopIdeas();
   const view = S.view;
@@ -333,6 +406,7 @@ function subscribe() {
     if (S.view !== view) return;
     S.ideas = ideas;
     S.loaded = true;
+    if (!S.rank.size) rank();
     for (const i of ideas) {
       if (S.pending.has(i.id) && (i.votes[S.user.uid] || 0) === S.pending.get(i.id)) S.pending.delete(i.id);
     }
@@ -358,7 +432,9 @@ function tally(i) {
 }
 const expired = (i) => i.status === "voting" && Date.now() > i.createdAt + S.settings.deleteAfterDays * 86400000;
 function visible() {
-  return S.ideas.filter((i) => {
+  const sorted = S.view === "vote" && S.filter === "all" && S.sort === "most"
+    ? [...S.ideas].sort((a, b) => (S.rank.get(a.id) ?? 1e9) - (S.rank.get(b.id) ?? 1e9)) : S.ideas;
+  return sorted.filter((i) => {
     if (expired(i)) return false;
     if (S.filter === "mine") return i.authorUid === S.user.uid;
     if (S.filter === "todo") {
@@ -373,6 +449,8 @@ function paint() {
   const list = $("list");
   if (!list || S.view === "admin") return;
   const ideas = visible();
+  const held = scrollY > 200 && [...list.children].find((c) => c.getBoundingClientRect().bottom > 140);
+  const at = held && held.getBoundingClientRect().top;
   const wanted = ideas.map((i) => {
     if (!S.cards.has(i.id)) S.cards.set(i.id, card(i));
     const c = S.cards.get(i.id);
@@ -384,6 +462,9 @@ function paint() {
   [...list.children].forEach((el) => { if (!wanted.includes(el)) el.remove(); });
   wanted.forEach((el, n) => { if (list.children[n] !== el) list.insertBefore(el, list.children[n] || null); });
   if (!wanted.length && S.loaded) list.replaceChildren(empty());
+  // Keep what's on screen where it is when an idea above it leaves.
+  if (held?.isConnected) { const moved = held.getBoundingClientRect().top - at; if (Math.abs(moved) > 1) scrollBy({ top: moved, behavior: "instant" }); }
+  paintProgress();
   paintAside();
 }
 function empty() {
@@ -434,6 +515,7 @@ function card(first) {
     setTimeout(() => b.remove(), 800);
   }
   const cast = (value) => vote(idea, value, burst);
+  const prompt = h("p.prompt");
   const upN = h("span"), downN = h("span");
   const up = h("button.vote.up", { onclick: () => cast(1) }, icon("thumb"), upN);
   const down = h("button.vote.down", { onclick: () => cast(-1) }, icon("thumb", "flip"), downN);
@@ -445,14 +527,18 @@ function card(first) {
     h("header", {}, avatar(first.authorName), h("div", {}, h("h3", {}, first.title), when),
       h("button.icon", { "aria-label": "More options", onclick: () => menu(idea) }, icon("more"))),
     box,
+    first.status !== "approved" && prompt,
     first.status === "approved" ? h("div.votes", { style: "display:block" }, counts(first)) : h("div.votes", {}, up, down),
     goal,
     makeOf(first), first.description && h("div.text", {}, h("p", {}, first.description)), plan);
   if (first.status === "approved") showPlan(first.id, plan);
   el.cast = cast;
+  el.idea = () => idea;
   el.update = (i) => {
     idea = i;
     const t = tally(i);
+    prompt.textContent = t.mine ? `You voted ${t.mine === 1 ? "yes" : "no"}` : "Should we build this?";
+    prompt.classList.toggle("open", !t.mine);
     upN.textContent = t.up;
     downN.textContent = t.down;
     up.setAttribute("aria-pressed", String(t.mine === 1));

@@ -42,10 +42,12 @@ const seed = (n, image, title, description, authorName, days, up, down, mine, st
   up: up + (mine === 1), down: down + (mine === -1),
 });
 let ideas = [
-  seed(1, art.firepit, "Laser-cut steel fire pit", "Quarter-inch plate, bolts flat for shipping. The side slots could be swapped for a customer's logo.", "Sam", 0.1, 4, 1, 0),
-  seed(2, art.table, "River table with teal epoxy", "Walnut slabs with a poured centre and welded trapezoid legs.", "Riley", 0.8, 3, 0, 0),
-  seed(3, art.bikerack, "Storefront bike rack", "Three hoops, powder coated. Would look great out front of the shop.", "Jordan", 3, 2, 2, -1),
-  seed(4, art.shelf, "Pipe and plank shelving", "Black pipe with reclaimed boards. Easy to size for any wall.", "Casey", 9, 1, 0, 1),
+  seed(1, art.firepit, "Laser-cut steel fire pit", "Quarter-inch plate, bolts flat for shipping. The side slots could be swapped for a customer's logo.", "Sam", 0.1, 2, 1, 0),
+  seed(2, art.table, "River table with teal epoxy", "Walnut slabs with a poured centre and welded trapezoid legs.", "Riley", 0.8, 1, 0, 0),
+  seed(3, art.bikerack, "Storefront bike rack", "Three hoops, powder coated. Would look great out front of the shop.", "Jordan", 3, 4, 2, -1),
+  seed(4, art.shelf, "Pipe and plank shelving", "Black pipe with reclaimed boards. Easy to size for any wall.", "Casey", 9, 2, 0, 1),
+  seed(7, art.bench, "Two-seat porch bench", "A shorter bench for a front porch, same flat bar frame.", "Alex", 6, 3, 1, 0),
+  seed(8, art.sign, "Garage name sign", "Round plasma cut sign with the family name around the edge.", "Morgan", 12, 0, 0, 0),
   seed(5, art.sign, "Round truck sign", "Two-layer plasma cut sign with standoffs so it casts a shadow.", "Morgan", 5, 7, 1, 1, "review"),
   seed(6, art.bench, "Park bench with steel frame", "Oak slats on a flat bar frame, no visible fasteners.", "Alex", 16, 6, 0, 1, "approved"),
 ];

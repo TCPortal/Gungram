@@ -228,6 +228,39 @@ test("confirming the email while the page is closed", { timeout: 60000 }, async 
   assert.deepEqual(problems, []);
 });
 
+test("sorting, and voting on ideas that were passed", { timeout: 60000 }, async () => {
+  const page = await open(null, phone);
+  await page.locator(".card img.on").first().waitFor();
+  const titles = () => page.locator(".card h3").evaluateAll((l) => l.map((e) => e.textContent));
+  const order = page.locator('[data-filter="all"]');
+  const newest = await titles();
+  await order.tap();
+  const ups = await page.locator(".card .vote.up").evaluateAll((l) => l.map((e) => Number(e.textContent)));
+  assert.deepEqual(ups, [...ups].sort((a, b) => b - a));
+  assert.notDeepEqual(await titles(), newest);
+  await order.tap();
+  assert.deepEqual(await titles(), newest);
+
+  const third = page.locator(".card").nth(2);
+  await third.evaluate((c) => c.scrollIntoView());
+  await page.locator("#missed").getByText(newest[1]).waitFor();
+  const before = (await third.boundingBox()).y;
+  await page.locator("#missed .up").tap();
+  await page.locator("#missed").getByText(newest[0]).waitFor();
+  assert.ok(Math.abs((await third.boundingBox()).y - before) < 2, "the page stays put");
+  assert.equal(await page.locator(".card").nth(1).locator(".vote.up").getAttribute("aria-pressed"), "true");
+  await page.locator("#missed .down").tap();
+  await page.locator("#missed").waitFor({ state: "hidden" });
+  while (await page.locator("#progress button").count()) {
+    const was = await page.locator("#progress").innerText();
+    await page.locator("#progress button").tap();
+    await page.locator('.card:not(:has([aria-pressed="true"])) .vote.down').first().tap();
+    await page.waitForFunction((t) => document.querySelector("#progress").innerText !== t, was);
+  }
+  await page.getByText("You voted on every idea").waitFor();
+  assert.deepEqual(problems, []);
+});
+
 test("demo works and fits every screen", { timeout: 60000 }, async () => {
   for (const [name, opts] of [["phone", phone], ["small", { ...phone, viewport: { width: 360, height: 640 }, colorScheme: "dark" }], ["tablet", { viewport: { width: 820, height: 1000 } }], ["desktop", { viewport: { width: 1360, height: 900 } }]]) {
     const page = await open(null, opts);
